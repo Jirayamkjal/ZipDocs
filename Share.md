@@ -3,3 +3,4 @@ sudo -u elastalert2 bash -c 'set -a; . /etc/elastalert2/elastalert2.env; set +a;
 sudo -u elastalert2 bash -c 'set -a; . /etc/elastalert2/elastalert2.env; set +a; exec /opt/elastalert2/venv/bin/python -m elastalert.elastalert --config /etc/elastalert2/config.yaml --verbose'
 
 
+https://help.splunk.com/en/appdynamics-on-premises/virtual-appliance-self-hosted/25.7.0/deploy-splunk-appdynamics-on-premises-virtual-appliance/vmware-vsphere
