@@ -1,2 +1,15 @@
-N=$(kubectl get pod -n cisco-controller -o name | grep controller-deployment | cut -d/ -f2); K=$(kubectl get secret controller-secret -n cisco-controller -o jsonpath='{.data.keyStorePassword}' | base64 -d); echo "pod=$N longueur=${#K}"
-kubectl exec -n cisco-controller $N -c controller -- sh -c 'cd /opt/appdynamics/platform/product/controller; E=appserver/jetty/etc; X=$(grep -A2 "name=\"KeyStorePassword\"" $E/jetty-ssl-context.xml | sed -n "s/.*<Arg>\(.*\)<\/Arg>.*/\1/p"); T=$(grep -A2 "name=\"KeyStorePassword\"" $E/jetty-ssl-context.xml.j2 | sed -n "s/.*<Arg>\(.*\)<\/Arg>.*/\1/p"); O=$(/opt/appdynamics/platform/product/jre/17.0.18/bin/java -jar appserver/jetty/appagent/ver*/utils/scs/scs-tool.jar obfuscate -plaintext "$1" 2>&1 | tail -1); printf "XML : %.8s... (%s car.)\n" "$X" "${#X}"; echo "J2  : $T" | sed -E "s/(s_|OBF:)[^ <]*/\1****/"; printf "SCS : %.8s... (%s car.)\n" "$O" "${#O}"; [ -n "$X" ] && [ "$O" = "$X" ] && echo IDENTIQUE || echo DIFFERENT' _ "$K"
+#!/usr/bin/env bash
+# /usr/local/bin/ls-capture.sh
+D=/var/tmp/ls-capture-$(date +%Y%m%d-%H%M%S); mkdir -p $D
+API=localhost:9600
+for i in 1 2 3; do
+  curl -s "$API/_node/hot_threads?threads=15&human=true&ignore_idle_threads=true" > $D/hot_threads_$i.txt
+  curl -s "$API/_node/stats/jvm" | jq '{heap: .jvm.mem.heap_used_percent, gc: .jvm.gc.collectors}' > $D/jvm_$i.json
+  curl -s "$API/_node/stats/pipelines" | jq '.pipelines | to_entries[] | {pipeline: .key, flow: .value.flow, queue: .value.queue.events_count,
+     plugins: [(.value.plugins.filters + .value.plugins.outputs)[] | {id, name, out: .events.out, ms: .events.duration_in_millis,
+     ms_par_evt: (if (.events.out // 0) > 0 then (.events.duration_in_millis / .events.out) else null end)}] | sort_by(-.ms)}' > $D/pipelines_$i.json
+  sleep 30
+done
+grep -iE "429|retry|retrying|timeout|rejected|circuit|OutOfMemory|bulk" /var/log/logstash/logstash-plain.log | tail -200 > $D/log_erreurs.txt
+top -b -H -n1 -p $(systemctl show -p MainPID --value logstash) | head -40 > $D/threads_cpu.txt
+echo "Capture dans $D"
